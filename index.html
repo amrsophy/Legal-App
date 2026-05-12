@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LegalHub Pro | نظام إدارة المكاتب القانونية</title>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body class="logged-out">
+  <section class="login-screen" id="loginScreen">
+    <article class="login-panel">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">⚖</span>
+        <div>
+          <h1>LegalHub</h1>
+          <p>تسجيل الدخول إلى نظام إدارة المكتب</p>
+        </div>
+      </div>
+      <form class="login-form" id="loginForm">
+        <label>البريد الإلكتروني
+          <input id="loginEmail" type="email" autocomplete="username" required>
+        </label>
+        <label>كلمة المرور
+          <input id="loginPassword" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="primary-button" type="submit">دخول النظام</button>
+        <p class="login-hint">بيانات المدير الافتراضية: mohamed@legalhub.local / 123456</p>
+      </form>
+    </article>
+  </section>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="القائمة الرئيسية">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⚖</span>
+        <div>
+          <h1>LegalHub</h1>
+          <p>إدارة المكاتب القانونية</p>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <p class="nav-title">الرئيسية</p>
+        <button class="nav-link active" type="button" data-page="dashboard"><span>▦</span> لوحة التحكم</button>
+        <button class="nav-link" type="button" data-page="cases"><span>§</span> القضايا <b id="casesBadge">0</b></button>
+        <button class="nav-link" type="button" data-page="clients"><span>◉</span> العملاء</button>
+        <button class="nav-link" type="button" data-page="contracts"><span>□</span> العقود</button>
+
+        <p class="nav-title">الإدارة</p>
+        <button class="nav-link" type="button" data-page="calendar"><span>◫</span> المواعيد <b id="appointmentsBadge">0</b></button>
+        <button class="nav-link" type="button" data-page="tasks"><span>✓</span> المهام</button>
+        <button class="nav-link" type="button" data-page="documents"><span>▤</span> المستندات</button>
+        <button class="nav-link" type="button" data-page="finance"><span>ج</span> المالية</button>
+
+        <p class="nav-title">النظام</p>
+        <button class="nav-link" type="button" data-page="reports"><span>↗</span> التقارير</button>
+        <button class="nav-link" type="button" data-page="assistant"><span>AI</span> المساعد الذكي</button>
+        <button class="nav-link" type="button" data-page="settings"><span>⚙</span> الإعدادات</button>
+      </nav>
+
+      <div class="profile-card">
+        <span id="currentUserAvatar">م أ</span>
+        <div>
+          <strong id="currentUserName">محمد أحمد</strong>
+          <small id="currentUserRole">مدير النظام</small>
+        </div>
+        <button class="logout-inline" id="logoutButton" type="button">خروج</button>
+      </div>
+    </aside>
+
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <button class="icon-button mobile-only" id="menuButton" type="button" aria-label="فتح القائمة">☰</button>
+          <div>
+            <h2 id="pageTitle">لوحة التحكم</h2>
+            <p id="pageSubtitle">نظرة عامة على أداء المكتب</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="global-search" aria-label="بحث عام">
+            <input id="globalSearch" type="search" placeholder="بحث في القضايا، العملاء، العقود...">
+            <span aria-hidden="true">⌕</span>
+          </label>
+          <button class="icon-button" id="notificationsButton" type="button" aria-label="الإشعارات">◔<i></i></button>
+          <button class="icon-button" id="printButton" type="button" aria-label="طباعة">⎙</button>
+        </div>
+      </header>
+
+      <section class="search-panel" id="searchPanel" aria-live="polite"></section>
+
+      <div class="content">
+        <section class="page active" id="page-dashboard" data-title="لوحة التحكم" data-subtitle="نظرة عامة على أداء المكتب">
+          <div class="quick-actions">
+            <button type="button" data-action="new-case"><span>＋</span> إضافة قضية</button>
+            <button type="button" data-action="new-client"><span>＋</span> إضافة عميل</button>
+            <button type="button" data-action="new-contract"><span>＋</span> إنشاء عقد</button>
+            <button type="button" data-action="new-appointment"><span>＋</span> حجز موعد</button>
+            <button type="button" data-action="new-task"><span>＋</span> إضافة مهمة</button>
+            <button type="button" data-page-shortcut="assistant"><span>AI</span> المساعد الذكي</button>
+          </div>
+
+          <div class="stats-grid" id="dashboardStats"></div>
+
+          <div class="dashboard-layout">
+            <article class="panel">
+              <header class="panel-header">
+                <h3>حركة القضايا</h3>
+                <small>آخر 6 أشهر</small>
+              </header>
+              <div class="chart" id="casesChart"></div>
+            </article>
+            <article class="panel">
+              <header class="panel-header">
+                <h3>آخر النشاطات</h3>
+              </header>
+              <div class="activity-list" id="activityList"></div>
+            </article>
+          </div>
+
+          <div class="dashboard-layout">
+            <article class="panel">
+              <header class="panel-header">
+                <h3>المواعيد القادمة</h3>
+              </header>
+              <div class="timeline" id="upcomingAppointments"></div>
+            </article>
+            <article class="panel">
+              <header class="panel-header">
+                <h3>توزيع القضايا</h3>
+              </header>
+              <div class="status-breakdown" id="caseBreakdown"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="page" id="page-cases" data-title="إدارة القضايا" data-subtitle="تسجيل ومتابعة القضايا والجلسات">
+          <div class="section-toolbar">
+            <h2>إدارة القضايا</h2>
+            <div class="toolbar-actions">
+              <input class="control" id="caseSearch" type="search" placeholder="بحث...">
+              <select class="control" id="caseStatusFilter">
+                <option value="">كل الحالات</option>
+                <option value="active">نشطة</option>
+                <option value="pending">معلقة</option>
+                <option value="urgent">عاجلة</option>
+                <option value="closed">مغلقة</option>
+              </select>
+              <button class="primary-button" type="button" data-action="new-case">إضافة قضية</button>
+            </div>
+          </div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>رقم القضية</th>
+                  <th>اسم القضية</th>
+                  <th>العميل</th>
+                  <th>النوع</th>
+                  <th>المحكمة</th>
+                  <th>الحالة</th>
+                  <th>الأولوية</th>
+                  <th>الجلسة القادمة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="casesTable"></tbody>
+            </table>
+          </article>
+        </section>
+
+        <section class="page" id="page-clients" data-title="إدارة العملاء" data-subtitle="ملفات العملاء وبيانات التواصل">
+          <div class="section-toolbar">
+            <h2>إدارة العملاء</h2>
+            <div class="toolbar-actions">
+              <input class="control" id="clientSearch" type="search" placeholder="بحث...">
+              <button class="primary-button" type="button" data-action="new-client">إضافة عميل</button>
+            </div>
+          </div>
+          <div class="stats-grid compact" id="clientStats"></div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>العميل</th>
+                  <th>الهاتف</th>
+                  <th>البريد</th>
+                  <th>القضايا</th>
+                  <th>المدفوعات</th>
+                  <th>الحالة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="clientsTable"></tbody>
+            </table>
+          </article>
+        </section>
+
+        <section class="page" id="page-contracts" data-title="إدارة العقود" data-subtitle="إنشاء ومتابعة العقود القانونية">
+          <div class="section-toolbar">
+            <h2>إدارة العقود</h2>
+            <div class="toolbar-actions">
+              <input class="control" id="contractSearch" type="search" placeholder="بحث...">
+              <button class="primary-button" type="button" data-action="new-contract">إنشاء عقد</button>
+            </div>
+          </div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>رقم العقد</th>
+                  <th>اسم العقد</th>
+                  <th>الطرف الأول</th>
+                  <th>الطرف الثاني</th>
+                  <th>النوع</th>
+                  <th>البداية</th>
+                  <th>النهاية</th>
+                  <th>الحالة</th>
+                  <th>القيمة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="contractsTable"></tbody>
+            </table>
+          </article>
+        </section>
+
+        <section class="page" id="page-calendar" data-title="المواعيد والجلسات" data-subtitle="تقويم الجلسات والاجتماعات">
+          <div class="section-toolbar">
+            <h2>المواعيد والجلسات</h2>
+            <div class="toolbar-actions">
+              <button class="secondary-button icon-only" type="button" id="prevMonth" aria-label="الشهر السابق">›</button>
+              <strong id="calendarLabel" class="calendar-label"></strong>
+              <button class="secondary-button icon-only" type="button" id="nextMonth" aria-label="الشهر التالي">‹</button>
+              <button class="primary-button" type="button" data-action="new-appointment">إضافة موعد</button>
+            </div>
+          </div>
+          <div class="calendar-layout">
+            <article class="panel">
+              <div class="calendar-grid" id="calendarGrid"></div>
+            </article>
+            <article class="panel">
+              <header class="panel-header">
+                <h3>مواعيد اليوم</h3>
+              </header>
+              <div class="activity-list" id="todayAppointments"></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="page" id="page-tasks" data-title="إدارة المهام" data-subtitle="لوحة متابعة أعمال الفريق">
+          <div class="section-toolbar">
+            <h2>إدارة المهام</h2>
+            <button class="primary-button" type="button" data-action="new-task">إضافة مهمة</button>
+          </div>
+          <div class="task-board" id="taskBoard"></div>
+        </section>
+
+        <section class="page" id="page-documents" data-title="إدارة المستندات" data-subtitle="أرشفة الملفات والمرفقات">
+          <div class="section-toolbar">
+            <h2>إدارة المستندات</h2>
+            <div class="toolbar-actions">
+              <input class="control" id="documentSearch" type="search" placeholder="بحث...">
+              <button class="primary-button" type="button" data-action="new-document">إضافة مستند</button>
+            </div>
+          </div>
+          <div class="stats-grid compact" id="documentStats"></div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>اسم المستند</th>
+                  <th>النوع</th>
+                  <th>الحجم</th>
+                  <th>تاريخ الإضافة</th>
+                  <th>مرتبط بـ</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="documentsTable"></tbody>
+            </table>
+          </article>
+        </section>
+
+        <section class="page" id="page-finance" data-title="الإدارة المالية" data-subtitle="الإيرادات والمصروفات">
+          <div class="section-toolbar">
+            <h2>الإدارة المالية</h2>
+            <button class="primary-button" type="button" data-action="new-payment">إضافة عملية</button>
+          </div>
+          <div class="stats-grid compact" id="financeStats"></div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>رقم</th>
+                  <th>العميل</th>
+                  <th>القضية</th>
+                  <th>الوصف</th>
+                  <th>المبلغ</th>
+                  <th>النوع</th>
+                  <th>التاريخ</th>
+                  <th>الحالة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="paymentsTable"></tbody>
+            </table>
+          </article>
+        </section>
+
+        <section class="page" id="page-reports" data-title="التقارير" data-subtitle="تقارير تشغيلية ومالية">
+          <div class="section-toolbar">
+            <h2>التقارير</h2>
+            <button class="secondary-button" type="button" id="exportReportButton">تصدير ملخص</button>
+          </div>
+          <div class="report-grid" id="reportsGrid"></div>
+          <article class="panel">
+            <header class="panel-header">
+              <h3>الإيرادات الشهرية</h3>
+            </header>
+            <div class="chart" id="revenueChart"></div>
+          </article>
+        </section>
+
+        <section class="page" id="page-assistant" data-title="المساعد الذكي" data-subtitle="مسودة مساعد قانوني داخلي">
+          <div class="assistant-layout">
+            <article class="assistant-card">
+              <h3>كتابة تقرير</h3>
+              <p>ينشئ مسودة تقرير بناءً على القضايا الحالية.</p>
+              <button class="primary-button" type="button" data-ai-prompt="report">بدء</button>
+            </article>
+            <article class="assistant-card">
+              <h3>تحليل عقد</h3>
+              <p>يفحص البنود الأساسية ويقترح نقاط مراجعة.</p>
+              <button class="primary-button" type="button" data-ai-prompt="contract">بدء</button>
+            </article>
+            <article class="assistant-card">
+              <h3>مذكرة دفاع</h3>
+              <p>يقترح هيكل مذكرة دفاع مختصرة.</p>
+              <button class="primary-button" type="button" data-ai-prompt="memo">بدء</button>
+            </article>
+          </div>
+
+          <article class="panel chat-panel">
+            <header class="chat-header">
+              <strong>المساعد القانوني</strong>
+              <small>محاكاة محلية داخل التطبيق</small>
+            </header>
+            <div class="chat-messages" id="chatMessages"></div>
+            <form class="chat-form" id="chatForm">
+              <input id="chatInput" type="text" placeholder="اكتب سؤالك...">
+              <button class="primary-button" type="submit">إرسال</button>
+            </form>
+          </article>
+        </section>
+
+        <section class="page" id="page-settings" data-title="الإعدادات" data-subtitle="ضبط بيانات المكتب والتفضيلات">
+          <div class="tabs" role="tablist" aria-label="تبويبات الإعدادات">
+            <button class="tab-button active" type="button" data-settings-tab="office">بيانات المكتب</button>
+            <button class="tab-button" type="button" data-settings-tab="users" data-permission="users.manage">المستخدمون</button>
+            <button class="tab-button" type="button" data-settings-tab="data" data-permission="data.manage">البيانات</button>
+          </div>
+          <section class="settings-tab active" id="settings-office">
+            <article class="panel">
+              <form class="form-grid" id="officeForm">
+                <label>اسم المكتب <input id="officeName" type="text"></label>
+                <label>البريد الإلكتروني <input id="officeEmail" type="email"></label>
+                <label>الهاتف <input id="officePhone" type="tel"></label>
+                <label class="wide">العنوان <textarea id="officeAddress" rows="3"></textarea></label>
+                <button class="primary-button" type="submit">حفظ</button>
+              </form>
+            </article>
+          </section>
+          <section class="settings-tab" id="settings-users" data-permission="users.manage">
+            <div class="section-toolbar sub">
+              <h3>المستخدمون</h3>
+              <button class="primary-button" type="button" data-action="new-user">إضافة مستخدم</button>
+            </div>
+            <article class="panel table-panel">
+              <table>
+                <thead>
+                  <tr>
+                    <th>المستخدم</th>
+                    <th>البريد</th>
+                    <th>الدور</th>
+                    <th>الحالة</th>
+                    <th>الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTable"></tbody>
+              </table>
+            </article>
+          </section>
+          <section class="settings-tab" id="settings-data" data-permission="data.manage">
+            <article class="panel data-tools">
+              <button class="secondary-button" type="button" id="exportDataButton">تصدير البيانات</button>
+              <button class="secondary-button" type="button" id="importDataButton">استيراد البيانات</button>
+              <button class="danger-button" type="button" id="resetDataButton">استعادة بيانات تجريبية</button>
+              <input id="importFile" type="file" accept="application/json" hidden>
+            </article>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+  <aside class="notification-drawer" id="notificationDrawer" aria-label="الإشعارات">
+    <header>
+      <h3>الإشعارات</h3>
+      <button class="icon-button" type="button" id="closeNotifications" aria-label="إغلاق">×</button>
+    </header>
+    <div id="notificationList"></div>
+  </aside>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+
+  <dialog class="modal" id="entityModal">
+    <form method="dialog" class="modal-card" id="entityForm">
+      <header class="modal-header">
+        <h3 id="modalTitle">إضافة</h3>
+        <button class="icon-button" type="button" id="closeModal" aria-label="إغلاق">×</button>
+      </header>
+      <div class="modal-body" id="modalBody"></div>
+      <footer class="modal-footer">
+        <button class="primary-button" type="submit">حفظ</button>
+        <button class="secondary-button" type="button" id="cancelModal">إلغاء</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="detailsModal">
+    <article class="modal-card">
+      <header class="modal-header">
+        <h3 id="detailsTitle">التفاصيل</h3>
+        <button class="icon-button" type="button" id="closeDetails" aria-label="إغلاق">×</button>
+      </header>
+      <div class="modal-body" id="detailsBody"></div>
+    </article>
+  </dialog>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
