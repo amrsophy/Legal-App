@@ -31,6 +31,12 @@ const labels = {
     completed: "مكتمل",
     pending: "معلق",
   },
+  agendaStatus: {
+    scheduled: "محددة",
+    postponed: "مؤجلة",
+    done: "تمت",
+    cancelled: "ملغاة",
+  },
   userStatus: {
     active: "نشط",
     pending: "غير نشط",
@@ -43,6 +49,7 @@ const pageTitles = {
   clients: ["إدارة العملاء", "ملفات العملاء وبيانات التواصل"],
   contracts: ["إدارة العقود", "إنشاء ومتابعة العقود القانونية"],
   calendar: ["المواعيد والجلسات", "تقويم الجلسات والاجتماعات"],
+  agenda: ["الأجندة القضائية", "جدول جلسات القضايا وقراراتها"],
   tasks: ["إدارة المهام", "لوحة متابعة أعمال الفريق"],
   documents: ["إدارة المستندات", "أرشفة الملفات والمرفقات"],
   finance: ["الإدارة المالية", "الإيرادات والمصروفات"],
@@ -61,6 +68,8 @@ const PERMISSIONS = [
   { key: "appointments.view", label: "عرض المواعيد", group: "الأقسام" },
   { key: "appointments.create", label: "إضافة وتعديل المواعيد", group: "الإجراءات" },
   { key: "appointments.assignOthers", label: "إضافة موعد لشخص آخر", group: "الإجراءات" },
+  { key: "agenda.view", label: "عرض الأجندة القضائية", group: "الأقسام" },
+  { key: "agenda.create", label: "إضافة وتعديل جلسات الأجندة القضائية", group: "الإجراءات" },
   { key: "tasks.view", label: "عرض المهام", group: "الأقسام" },
   { key: "tasks.create", label: "إضافة وتعديل المهام", group: "الإجراءات" },
   { key: "documents.view", label: "عرض المستندات", group: "الأقسام" },
@@ -78,6 +87,7 @@ const PAGE_PERMISSIONS = {
   clients: "clients.view",
   contracts: "contracts.view",
   calendar: "appointments.view",
+  agenda: "agenda.view",
   tasks: "tasks.view",
   documents: "documents.view",
   finance: "finance.view",
@@ -90,6 +100,7 @@ const ACTION_PERMISSIONS = {
   client: "clients.create",
   contract: "contracts.create",
   appointment: "appointments.create",
+  agenda: "agenda.create",
   task: "tasks.create",
   document: "documents.create",
   payment: "finance.create",
@@ -117,6 +128,7 @@ let state = loadState();
 let currentPage = "dashboard";
 let calendarCursor = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let modalContext = { type: null, id: null };
+let pendingOfficeLogo = null;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
@@ -153,6 +165,8 @@ function bindEvents() {
 
   $("#entityForm").addEventListener("submit", saveEntityFromModal);
   $("#officeForm").addEventListener("submit", saveOfficeSettings);
+  $("#officeLogo").addEventListener("change", handleOfficeLogoChange);
+  $("#clearOfficeLogo").addEventListener("click", clearOfficeLogo);
   $("#chatForm").addEventListener("submit", sendChatMessage);
 
   $("#globalSearch").addEventListener("input", handleGlobalSearch);
@@ -161,6 +175,8 @@ function bindEvents() {
   $("#clientSearch").addEventListener("input", renderClients);
   $("#contractSearch").addEventListener("input", renderContracts);
   $("#documentSearch").addEventListener("input", renderDocuments);
+  $("#agendaSearch").addEventListener("input", renderJudicialAgenda);
+  $("#agendaStatusFilter").addEventListener("change", renderJudicialAgenda);
   $("#prevMonth").addEventListener("click", () => changeMonth(-1));
   $("#nextMonth").addEventListener("click", () => changeMonth(1));
   $("#exportReportButton").addEventListener("click", exportReportSummary);
@@ -269,6 +285,7 @@ function renderAll() {
   renderClients();
   renderContracts();
   renderCalendar();
+  renderJudicialAgenda();
   renderTasks();
   renderDocuments();
   renderFinance();
@@ -305,17 +322,19 @@ function normalizeState(data) {
     cases: Array.isArray(data.cases) ? data.cases : seed.cases,
     contracts: Array.isArray(data.contracts) ? data.contracts : seed.contracts,
     appointments: Array.isArray(data.appointments) ? data.appointments : seed.appointments,
+    judicialAgenda: Array.isArray(data.judicialAgenda) ? data.judicialAgenda : seed.judicialAgenda,
     tasks: Array.isArray(data.tasks) ? data.tasks : seed.tasks,
     documents: Array.isArray(data.documents) ? data.documents : seed.documents,
     payments: Array.isArray(data.payments) ? data.payments : seed.payments,
     users: Array.isArray(data.users) ? data.users : seed.users,
     activities: Array.isArray(data.activities) ? data.activities : seed.activities,
-    settings: data.settings && typeof data.settings === "object" ? data.settings : seed.settings,
+    settings: data.settings && typeof data.settings === "object" ? { ...seed.settings, ...data.settings } : seed.settings,
     session,
   };
   normalized.payments = normalized.payments.map((payment) => normalizePayment(payment, normalized));
   normalized.users = normalized.users.map(normalizeUser);
   normalized.appointments = normalized.appointments.map((appointment) => normalizeAppointment(appointment, normalized));
+  normalized.judicialAgenda = normalized.judicialAgenda.map((agendaItem) => normalizeAgendaItem(agendaItem, normalized));
   return normalized;
 }
 
@@ -361,6 +380,26 @@ function normalizeAppointment(appointment, currentState) {
   };
 }
 
+function normalizeAgendaItem(agendaItem, currentState) {
+  const linkedCase = currentState.cases.find((caseItem) => Number(caseItem.id) === Number(agendaItem.caseId));
+  const linkedClient = linkedCase
+    ? currentState.clients.find((client) => Number(client.id) === Number(linkedCase.clientId))
+    : currentState.clients.find((client) => Number(client.id) === Number(agendaItem.clientId));
+  const assignedUser = currentState.users.find((user) => Number(user.id) === Number(agendaItem.assignedUserId));
+  return {
+    ...agendaItem,
+    caseId: linkedCase?.id || agendaItem.caseId || "",
+    caseNo: linkedCase?.caseNo || agendaItem.caseNo || "",
+    caseName: linkedCase?.name || agendaItem.caseName || "",
+    clientId: linkedClient?.id || agendaItem.clientId || "",
+    clientName: linkedClient?.name || agendaItem.clientName || "",
+    court: agendaItem.court || linkedCase?.court || "",
+    assignedUserId: assignedUser?.id || agendaItem.assignedUserId || currentState.users[0]?.id || "",
+    assignedUserName: assignedUser?.name || agendaItem.assignedUserName || currentState.users[0]?.name || "",
+    status: agendaItem.status || "scheduled",
+  };
+}
+
 function defaultPermissionsForRole(role) {
   if (isAdminRole(role)) {
     return PERMISSIONS.map((permission) => permission.key);
@@ -398,6 +437,11 @@ function createSeedState() {
       { id: 3, title: "توقيع عقد شراكة", date: date(4), time: "12:30", type: "توقيع", location: "مقر العميل", notes: "" },
       { id: 4, title: "جلسة نزاع عقاري", date: date(7), time: "09:30", type: "جلسة محكمة", location: "محكمة شمال القاهرة", notes: "" },
     ],
+    judicialAgenda: [
+      { id: 1, caseId: 1, caseNo: `${currentYear}-089`, caseName: "نزاع تجاري مع مورد", clientId: 3, clientName: "شركة الفجر للتجارة", date: date(7), time: "10:00", court: "محكمة جنوب القاهرة", chamber: "الدائرة التجارية", sessionType: "مرافعة", status: "scheduled", assignedUserId: 1, assignedUserName: "محمد أحمد", decision: "", notes: "تجهيز حافظة مستندات المورد." },
+      { id: 2, caseId: 3, caseNo: `${currentYear}-078`, caseName: "نزاع ملكية عقار", clientId: 4, clientName: "محمد حسن", date: date(3), time: "09:30", court: "محكمة شمال القاهرة", chamber: "الدائرة العقارية", sessionType: "نظر طلب", status: "scheduled", assignedUserId: 3, assignedUserName: "خالد إبراهيم", decision: "", notes: "" },
+      { id: 3, caseId: 2, caseNo: `${currentYear}-102`, caseName: "فصل تعسفي", clientId: 2, clientName: "سارة عبدالله", date: date(-5), time: "11:00", court: "محكمة جنوب الجيزة", chamber: "الدائرة العمالية", sessionType: "تقديم مستندات", status: "postponed", assignedUserId: 2, assignedUserName: "سارة عبدالله", decision: "تأجيل لتقديم أصل العقد.", notes: "" },
+    ],
     tasks: [
       { id: 1, title: "مراجعة بنود عقد الشراكة", desc: "مراجعة بند التحكيم والتعويضات", priority: "high", due: date(2), status: "pending", assignee: "محمد أحمد" },
       { id: 2, title: "إعداد مذكرة دفاع", desc: "قضية النزاع التجاري", priority: "medium", due: date(5), status: "in-progress", assignee: "سارة عبدالله" },
@@ -429,6 +473,7 @@ function createSeedState() {
       officeEmail: "info@legalhub.local",
       officePhone: "01012345678",
       officeAddress: "القاهرة - مصر الجديدة",
+      officeLogo: "",
     },
     session: {
       loggedIn: false,
@@ -445,12 +490,13 @@ function renderDashboard() {
   const totalRevenue = sum(state.payments.filter((item) => item.type === "income" && item.status === "completed"), "amount");
   const today = toISODate(new Date());
   const todayAppointments = state.appointments.filter((item) => item.date === today).length;
+  const todayAgenda = state.judicialAgenda.filter((item) => item.date === today && item.status !== "cancelled").length;
 
   const dashboardStats = [
     statCard("إجمالي القضايا", state.cases.length, `${activeCases} ملف نشط`),
     statCard("العقود السارية", activeContracts, "عقود قيد المتابعة"),
     statCard("العملاء", state.clients.length, "ملفات مسجلة"),
-    statCard("مواعيد اليوم", todayAppointments, "جلسات واجتماعات"),
+    statCard("مواعيد وجلسات اليوم", todayAppointments + todayAgenda, "أجندة ومواعيد"),
   ];
   if (hasPermission("finance.view")) {
     dashboardStats.push(statCard("الإيرادات المحصلة", formatCurrency(totalRevenue), "جنيه مصري"));
@@ -503,15 +549,34 @@ function renderActivityList() {
 
 function renderUpcomingAppointments() {
   const today = toISODate(new Date());
-  const upcoming = state.appointments
+  const appointments = state.appointments
     .filter((item) => item.date >= today)
+    .map((item) => ({
+      title: item.title,
+      date: item.date,
+      time: item.time,
+      location: item.location,
+      assignee: item.assignedUserName,
+    }));
+  const agenda = hasPermission("agenda.view")
+    ? state.judicialAgenda
+      .filter((item) => item.date >= today && item.status !== "done" && item.status !== "cancelled")
+      .map((item) => ({
+        title: `جلسة #${item.caseNo} - ${item.caseName}`,
+        date: item.date,
+        time: item.time,
+        location: item.court,
+        assignee: item.assignedUserName,
+      }))
+    : [];
+  const upcoming = [...appointments, ...agenda]
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`))
     .slice(0, 5);
 
   $("#upcomingAppointments").innerHTML = upcoming.map((item) => `
     <div class="timeline-item">
       <strong>${esc(item.title)}</strong>
-      <small>${formatDate(item.date)} - ${esc(item.time)} - ${esc(item.location || "")} ${item.assignedUserName ? `- ${esc(item.assignedUserName)}` : ""}</small>
+      <small>${formatDate(item.date)} - ${esc(item.time)} - ${esc(item.location || "")} ${item.assignee ? `- ${esc(item.assignee)}` : ""}</small>
     </div>
   `).join("") || empty("لا توجد مواعيد قادمة");
 }
@@ -675,6 +740,49 @@ function renderTodayAppointments() {
       <span class="actions">${rowActions("appointment", item.id, false)}</span>
     </div>
   `).join("") || empty("لا توجد مواعيد اليوم");
+}
+
+function renderJudicialAgenda() {
+  if (!hasPermission("agenda.view")) {
+    $("#agendaStats").innerHTML = "";
+    $("#agendaTable").innerHTML = tableEmpty(10, "لا تملك صلاحية عرض الأجندة القضائية");
+    return;
+  }
+
+  const query = $("#agendaSearch").value.trim().toLowerCase();
+  const status = $("#agendaStatusFilter").value;
+  const today = toISODate(new Date());
+  const rows = state.judicialAgenda
+    .filter((item) => {
+      const haystack = `${item.caseNo} ${item.caseName} ${item.clientName} ${item.court} ${item.chamber} ${item.sessionType} ${item.assignedUserName}`.toLowerCase();
+      return haystack.includes(query) && (!status || item.status === status);
+    })
+    .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+  const upcoming = state.judicialAgenda.filter((item) => item.date >= today && item.status !== "done" && item.status !== "cancelled").length;
+  const todayCount = state.judicialAgenda.filter((item) => item.date === today).length;
+  const done = state.judicialAgenda.filter((item) => item.status === "done").length;
+  $("#agendaStats").innerHTML = [
+    statCard("إجمالي جلسات الأجندة", state.judicialAgenda.length, "جلسات مسجلة"),
+    statCard("جلسات قادمة", upcoming, "بانتظار المتابعة"),
+    statCard("جلسات اليوم", todayCount, "على جدول اليوم"),
+    statCard("جلسات تمت", done, "قرارات محفوظة"),
+  ].join("");
+
+  $("#agendaTable").innerHTML = rows.map((item) => `
+    <tr>
+      <td>${formatDate(item.date)}</td>
+      <td>${esc(item.time || "-")}</td>
+      <td><span class="entity-title"><strong>#${esc(item.caseNo || "")}</strong><small>${esc(item.caseName || "-")}</small></span></td>
+      <td>${esc(item.clientName || "-")}</td>
+      <td>${esc(item.court || "-")}</td>
+      <td>${esc(item.chamber || "-")}</td>
+      <td><span class="badge">${esc(item.sessionType || "-")}</span></td>
+      <td><span class="badge ${escAttr(item.status)}">${esc(labels.agendaStatus[item.status] || item.status)}</span></td>
+      <td>${esc(item.assignedUserName || "-")}</td>
+      <td>${rowActions("agenda", item.id, false)}</td>
+    </tr>
+  `).join("") || tableEmpty(10, "لا توجد جلسات مطابقة في الأجندة");
 }
 
 function renderTasks() {
@@ -864,10 +972,12 @@ function renderNotifications() {
   const today = toISODate(new Date());
   const urgentCases = state.cases.filter((item) => item.status === "urgent");
   const todayAppointments = state.appointments.filter((item) => item.date === today);
+  const todayAgenda = state.judicialAgenda.filter((item) => item.date === today && item.status !== "cancelled");
   const overdueTasks = state.tasks.filter((item) => item.due && item.due < today && item.status !== "completed");
   const notifications = [
     ...urgentCases.map((item) => ({ title: "قضية عاجلة", sub: item.name })),
     ...todayAppointments.map((item) => ({ title: "موعد اليوم", sub: `${item.time} - ${item.title}` })),
+    ...todayAgenda.map((item) => ({ title: "جلسة قضائية اليوم", sub: `${item.time} - #${item.caseNo} ${item.caseName}` })),
     ...overdueTasks.map((item) => ({ title: "مهمة متأخرة", sub: item.title })),
   ];
 
@@ -906,11 +1016,20 @@ function closeEntityModal() {
 }
 
 function afterModalOpen(type) {
-  if (type !== "payment") return;
-  const clientSelect = $("#entityForm [data-payment-client]");
-  if (!clientSelect) return;
-  clientSelect.addEventListener("change", syncPaymentCaseOptions);
-  syncPaymentCaseOptions();
+  if (type === "payment") {
+    const clientSelect = $("#entityForm [data-payment-client]");
+    if (!clientSelect) return;
+    clientSelect.addEventListener("change", syncPaymentCaseOptions);
+    syncPaymentCaseOptions();
+    return;
+  }
+
+  if (type === "agenda") {
+    const caseSelect = $("#entityForm [data-agenda-case]");
+    if (!caseSelect) return;
+    caseSelect.addEventListener("change", syncAgendaCaseDetails);
+    syncAgendaCaseDetails();
+  }
 }
 
 function syncPaymentCaseOptions() {
@@ -924,12 +1043,24 @@ function syncPaymentCaseOptions() {
   }
 }
 
+function syncAgendaCaseDetails() {
+  const caseSelect = $("#entityForm [data-agenda-case]");
+  const courtInput = $("#entityForm [name='court']");
+  if (!caseSelect || !courtInput) return;
+  const selectedCase = state.cases.find((caseItem) => Number(caseItem.id) === Number(caseSelect.value));
+  if (selectedCase && !courtInput.value.trim()) {
+    courtInput.value = selectedCase.court || "";
+  }
+}
+
 function getModalConfig(type, id) {
   const item = id ? findEntity(type, Number(id)) : null;
   const clientOptions = selectOptions(state.clients.map((client) => [client.id, client.name]), item?.clientId || "");
   const selectedPaymentClientId = item?.clientId || findClientIdByName(item?.client) || "";
   const selectedPaymentCaseId = item?.caseId || findCaseIdByPayment(item) || "";
   const selectedAppointmentUserId = item?.assignedUserId || state.session?.userId || "";
+  const selectedAgendaCaseId = item?.caseId || "";
+  const selectedAgendaUserId = item?.assignedUserId || state.session?.userId || "";
   const lawyerOptions = selectOptions(["محمد أحمد", "سارة عبدالله", "خالد إبراهيم", "مريم يوسف"], item?.lawyer || "محمد أحمد");
   const assigneeOptions = selectOptions(state.users.map((user) => user.name), item?.assignee || state.users[0]?.name || "");
 
@@ -995,6 +1126,21 @@ function getModalConfig(type, id) {
         <label>النوع <select name="type">${selectOptions(["جلسة محكمة", "اجتماع", "توقيع", "تحكيم", "تسليم مستندات", "أخرى"], item?.type || "اجتماع")}</select></label>
         ${appointmentAssigneeField(selectedAppointmentUserId)}
         ${field("المكان", "location", item?.location, "text")}
+        ${textarea("ملاحظات", "notes", item?.notes, true)}
+      `,
+    },
+    agenda: {
+      title: id ? "تعديل جلسة في الأجندة القضائية" : "إضافة جلسة للأجندة القضائية",
+      body: `
+        <label class="wide">القضية <select name="caseId" required data-agenda-case><option value="">اختر القضية</option>${agendaCaseOptions(selectedAgendaCaseId)}</select></label>
+        ${field("التاريخ", "date", item?.date || toISODate(new Date()), "date", true)}
+        ${field("الوقت", "time", item?.time || "10:00", "time", true)}
+        ${field("المحكمة", "court", item?.court, "text", true)}
+        ${field("الدائرة", "chamber", item?.chamber, "text")}
+        <label>نوع الجلسة <select name="sessionType">${selectOptions(["مرافعة", "تقديم مستندات", "حجز للحكم", "تحقيق", "خبراء", "استئناف", "نظر طلب"], item?.sessionType || "مرافعة")}</select></label>
+        <label>الحالة <select name="status">${selectOptions([["scheduled", "محددة"], ["postponed", "مؤجلة"], ["done", "تمت"], ["cancelled", "ملغاة"]], item?.status || "scheduled")}</select></label>
+        ${appointmentAssigneeField(selectedAgendaUserId, "الجلسة باسم")}
+        ${textarea("قرار الجلسة", "decision", item?.decision, true)}
         ${textarea("ملاحظات", "notes", item?.notes, true)}
       `,
     },
@@ -1080,13 +1226,13 @@ function permissionsField(selectedPermissions = []) {
   `;
 }
 
-function appointmentAssigneeField(selectedUserId) {
+function appointmentAssigneeField(selectedUserId, label = "الموعد باسم") {
   if (hasPermission("appointments.assignOthers")) {
-    return `<label>الموعد باسم <select name="assignedUserId">${selectOptions(state.users.filter((user) => user.status === "active").map((user) => [user.id, user.name]), selectedUserId)}</select></label>`;
+    return `<label>${esc(label)} <select name="assignedUserId">${selectOptions(state.users.filter((user) => user.status === "active").map((user) => [user.id, user.name]), selectedUserId)}</select></label>`;
   }
   const currentUser = getCurrentUser();
   return `
-    <label>الموعد باسم
+    <label>${esc(label)}
       <input type="text" value="${escAttr(currentUser?.name || "")}" disabled>
       <input type="hidden" name="assignedUserId" value="${escAttr(currentUser?.id || "")}">
     </label>
@@ -1114,6 +1260,7 @@ function saveEntityFromModal(event) {
     client: saveClient,
     contract: saveContract,
     appointment: saveAppointment,
+    agenda: saveAgenda,
     task: saveTask,
     document: saveDocument,
     payment: savePayment,
@@ -1145,6 +1292,15 @@ function saveCase(data, id) {
 
   if (id) {
     updateById(state.cases, id, payload);
+    state.judicialAgenda.forEach((agendaItem) => {
+      if (Number(agendaItem.caseId) === Number(id)) {
+        agendaItem.caseNo = state.cases.find((caseItem) => Number(caseItem.id) === Number(id))?.caseNo || agendaItem.caseNo;
+        agendaItem.caseName = payload.name;
+        agendaItem.clientId = payload.clientId;
+        agendaItem.clientName = payload.clientName;
+        agendaItem.court = agendaItem.court || payload.court;
+      }
+    });
     addActivity("success", "✓", "تم تحديث قضية", payload.name);
     toast("تم تحديث القضية", "success");
   } else {
@@ -1177,6 +1333,12 @@ function saveClient(data, id) {
         if (Number(payment.clientId) === Number(id) || payment.client === oldClient.name) {
           payment.clientId = id;
           payment.client = payload.name;
+        }
+      });
+      state.judicialAgenda.forEach((agendaItem) => {
+        if (Number(agendaItem.clientId) === Number(id) || agendaItem.clientName === oldClient.name) {
+          agendaItem.clientId = id;
+          agendaItem.clientName = payload.name;
         }
       });
     }
@@ -1239,6 +1401,44 @@ function resolveAppointmentAssignee(requestedUserId) {
   const currentUser = getCurrentUser();
   const allowedUserId = hasPermission("appointments.assignOthers") ? requestedUserId : currentUser?.id;
   return state.users.find((user) => Number(user.id) === Number(allowedUserId)) || currentUser;
+}
+
+function saveAgenda(data, id) {
+  const linkedCase = state.cases.find((caseItem) => Number(caseItem.id) === Number(data.caseId));
+  if (!linkedCase) {
+    toast("اختر قضية صحيحة للأجندة القضائية", "danger");
+    return false;
+  }
+  const linkedClient = state.clients.find((client) => Number(client.id) === Number(linkedCase.clientId));
+  const assignedUser = resolveAppointmentAssignee(data.assignedUserId);
+  const payload = {
+    caseId: linkedCase.id,
+    caseNo: linkedCase.caseNo,
+    caseName: linkedCase.name,
+    clientId: linkedClient?.id || "",
+    clientName: linkedClient?.name || linkedCase.clientName || "",
+    date: data.date,
+    time: data.time,
+    court: data.court.trim() || linkedCase.court,
+    chamber: data.chamber.trim(),
+    sessionType: data.sessionType,
+    status: data.status,
+    assignedUserId: assignedUser?.id || "",
+    assignedUserName: assignedUser?.name || "",
+    decision: data.decision.trim(),
+    notes: data.notes.trim(),
+  };
+
+  linkedCase.nextSession = payload.status === "cancelled" || payload.status === "done" ? linkedCase.nextSession : payload.date;
+
+  if (id) {
+    updateById(state.judicialAgenda, id, payload);
+    toast("تم تحديث جلسة الأجندة القضائية", "success");
+  } else {
+    state.judicialAgenda.push({ id: nextId(state.judicialAgenda), ...payload });
+    addActivity("warning", "§", "تمت إضافة جلسة قضائية", `#${payload.caseNo} - ${formatDate(payload.date)}`);
+    toast("تمت إضافة الجلسة إلى الأجندة القضائية", "success");
+  }
 }
 
 function saveTask(data, id) {
@@ -1611,6 +1811,7 @@ function deleteEntity(entity, id) {
     client: "clients",
     contract: "contracts",
     appointment: "appointments",
+    agenda: "judicialAgenda",
     task: "tasks",
     document: "documents",
     payment: "payments",
@@ -1633,6 +1834,7 @@ function findEntity(entity, id) {
     client: state.clients,
     contract: state.contracts,
     appointment: state.appointments,
+    agenda: state.judicialAgenda,
     task: state.tasks,
     document: state.documents,
     payment: state.payments,
@@ -1743,6 +1945,16 @@ function caseSelectOptions(selectedCaseId = "", clientId = "") {
     .join("");
 }
 
+function agendaCaseOptions(selectedCaseId = "") {
+  return state.cases
+    .filter((caseItem) => caseItem.status !== "closed")
+    .map((caseItem) => {
+      const label = `#${caseItem.caseNo} - ${caseItem.name} - ${caseItem.clientName}`;
+      return `<option value="${escAttr(caseItem.id)}" ${Number(caseItem.id) === Number(selectedCaseId) ? "selected" : ""}>${esc(label)}</option>`;
+    })
+    .join("");
+}
+
 function findClientIdByName(name) {
   if (!name) return "";
   return state.clients.find((client) => client.name === name)?.id || "";
@@ -1802,6 +2014,9 @@ function handleGlobalSearch(event) {
     ...state.contracts
       .filter((item) => `${item.contractNo} ${item.name} ${item.party1}`.toLowerCase().includes(query))
       .map((item) => ({ page: "contracts", icon: "□", title: `عقد #${item.contractNo}`, sub: item.name })),
+    ...state.judicialAgenda
+      .filter((item) => `${item.caseNo} ${item.caseName} ${item.clientName} ${item.court}`.toLowerCase().includes(query))
+      .map((item) => ({ page: "agenda", icon: "§", title: `جلسة #${item.caseNo}`, sub: `${item.caseName} - ${formatDate(item.date)}` })),
   ].slice(0, 8);
 
   $("#searchPanel").innerHTML = results.map((item) => `
@@ -1833,18 +2048,71 @@ function fillOfficeSettings() {
   $("#officeEmail").value = state.settings.officeEmail || "";
   $("#officePhone").value = state.settings.officePhone || "";
   $("#officeAddress").value = state.settings.officeAddress || "";
+  $("#officeLogo").value = "";
+  pendingOfficeLogo = null;
+  updateLogoPreview(state.settings.officeLogo || "");
+  updateBranding();
 }
 
 function saveOfficeSettings(event) {
   event.preventDefault();
   state.settings = {
+    ...state.settings,
     officeName: $("#officeName").value.trim(),
     officeEmail: $("#officeEmail").value.trim(),
     officePhone: $("#officePhone").value.trim(),
     officeAddress: $("#officeAddress").value.trim(),
+    officeLogo: pendingOfficeLogo === null ? state.settings.officeLogo || "" : pendingOfficeLogo,
   };
+  pendingOfficeLogo = null;
+  $("#officeLogo").value = "";
   saveState();
+  updateBranding();
+  updateLogoPreview(state.settings.officeLogo || "");
   toast("تم حفظ إعدادات المكتب", "success");
+}
+
+function handleOfficeLogoChange(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    toast("اختر ملف صورة صالح للوجو", "danger");
+    event.target.value = "";
+    return;
+  }
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    pendingOfficeLogo = String(reader.result || "");
+    updateLogoPreview(pendingOfficeLogo);
+  });
+  reader.readAsDataURL(file);
+}
+
+function clearOfficeLogo() {
+  pendingOfficeLogo = "";
+  $("#officeLogo").value = "";
+  updateLogoPreview("");
+}
+
+function updateLogoPreview(logo) {
+  const preview = $("#officeLogoPreview");
+  if (!preview) return;
+  preview.innerHTML = logo
+    ? `<img src="${escAttr(logo)}" alt="لوجو المؤسسة">`
+    : "<span>⚖</span>";
+}
+
+function updateBranding() {
+  const officeName = state.settings.officeName || "LegalHub";
+  const logo = state.settings.officeLogo || "";
+  $("#loginBrandName").textContent = officeName;
+  $("#sidebarBrandName").textContent = officeName;
+  $("#sidebarBrandSubtitle").textContent = state.settings.officeEmail || "إدارة المكاتب القانونية";
+  [$("#loginBrandMark"), $("#sidebarBrandMark")].forEach((mark) => {
+    if (!mark) return;
+    mark.innerHTML = logo ? `<img src="${escAttr(logo)}" alt="">` : "⚖";
+  });
+  document.title = `${officeName} | نظام إدارة المكاتب القانونية`;
 }
 
 function login(event) {
