@@ -10,15 +10,15 @@
   <section class="login-screen" id="loginScreen">
     <article class="login-panel">
       <div class="login-brand">
-        <span class="brand-mark" aria-hidden="true">⚖</span>
+        <span class="brand-mark" id="loginBrandMark" aria-hidden="true">⚖</span>
         <div>
-          <h1>LegalHub</h1>
+          <h1 id="loginBrandName">LegalHub</h1>
           <p>تسجيل الدخول إلى نظام إدارة المكتب</p>
         </div>
       </div>
       <form class="login-form" id="loginForm">
         <label>البريد الإلكتروني
-          <input id="loginEmail" type="email" autocomplete="username" required>
+          <input id="loginEmail" type="text" inputmode="email" autocomplete="username" required>
         </label>
         <label>كلمة المرور
           <input id="loginPassword" type="password" autocomplete="current-password" required>
@@ -32,10 +32,10 @@
   <div class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="القائمة الرئيسية">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">⚖</span>
+        <span class="brand-mark" id="sidebarBrandMark" aria-hidden="true">⚖</span>
         <div>
-          <h1>LegalHub</h1>
-          <p>إدارة المكاتب القانونية</p>
+          <h1 id="sidebarBrandName">LegalHub</h1>
+          <p id="sidebarBrandSubtitle">إدارة المكاتب القانونية</p>
         </div>
       </div>
 
@@ -48,6 +48,7 @@
 
         <p class="nav-title">الإدارة</p>
         <button class="nav-link" type="button" data-page="calendar"><span>◫</span> المواعيد <b id="appointmentsBadge">0</b></button>
+        <button class="nav-link" type="button" data-page="agenda"><span>§</span> الأجندة القضائية</button>
         <button class="nav-link" type="button" data-page="tasks"><span>✓</span> المهام</button>
         <button class="nav-link" type="button" data-page="documents"><span>▤</span> المستندات</button>
         <button class="nav-link" type="button" data-page="finance"><span>ج</span> المالية</button>
@@ -98,6 +99,7 @@
             <button type="button" data-action="new-client"><span>＋</span> إضافة عميل</button>
             <button type="button" data-action="new-contract"><span>＋</span> إنشاء عقد</button>
             <button type="button" data-action="new-appointment"><span>＋</span> حجز موعد</button>
+            <button type="button" data-action="new-agenda"><span>＋</span> جلسة قضائية</button>
             <button type="button" data-action="new-task"><span>＋</span> إضافة مهمة</button>
             <button type="button" data-page-shortcut="assistant"><span>AI</span> المساعد الذكي</button>
           </div>
@@ -250,6 +252,43 @@
           </div>
         </section>
 
+        <section class="page" id="page-agenda" data-title="الأجندة القضائية" data-subtitle="جدول جلسات القضايا وقراراتها">
+          <div class="section-toolbar">
+            <h2>الأجندة القضائية</h2>
+            <div class="toolbar-actions">
+              <input class="control" id="agendaSearch" type="search" placeholder="بحث في القضية أو العميل أو المحكمة...">
+              <select class="control" id="agendaStatusFilter">
+                <option value="">كل الحالات</option>
+                <option value="scheduled">محددة</option>
+                <option value="postponed">مؤجلة</option>
+                <option value="done">تمت</option>
+                <option value="cancelled">ملغاة</option>
+              </select>
+              <button class="primary-button" type="button" data-action="new-agenda">إضافة جلسة</button>
+            </div>
+          </div>
+          <div class="stats-grid compact" id="agendaStats"></div>
+          <article class="panel table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الوقت</th>
+                  <th>القضية</th>
+                  <th>العميل</th>
+                  <th>المحكمة</th>
+                  <th>الدائرة</th>
+                  <th>نوع الجلسة</th>
+                  <th>الحالة</th>
+                  <th>المسؤول</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="agendaTable"></tbody>
+            </table>
+          </article>
+        </section>
+
         <section class="page" id="page-tasks" data-title="إدارة المهام" data-subtitle="لوحة متابعة أعمال الفريق">
           <div class="section-toolbar">
             <h2>إدارة المهام</h2>
@@ -365,10 +404,15 @@
           <section class="settings-tab active" id="settings-office">
             <article class="panel">
               <form class="form-grid" id="officeForm">
-                <label>اسم المكتب <input id="officeName" type="text"></label>
+                <label>اسم المؤسسة القانونية <input id="officeName" type="text"></label>
                 <label>البريد الإلكتروني <input id="officeEmail" type="email"></label>
                 <label>الهاتف <input id="officePhone" type="tel"></label>
+                <label class="wide">لوجو المؤسسة
+                  <input id="officeLogo" type="file" accept="image/*">
+                  <span class="logo-preview" id="officeLogoPreview"><span>⚖</span></span>
+                </label>
                 <label class="wide">العنوان <textarea id="officeAddress" rows="3"></textarea></label>
+                <button class="secondary-button" type="button" id="clearOfficeLogo">حذف اللوجو</button>
                 <button class="primary-button" type="submit">حفظ</button>
               </form>
             </article>
