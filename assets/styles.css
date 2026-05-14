@@ -987,6 +987,16 @@ tbody tr:hover {
   border-color: var(--primary);
 }
 
+.table-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.table-action:disabled:hover {
+  border-color: var(--line);
+  color: var(--primary);
+}
+
 .table-action.danger:hover {
   border-color: var(--danger);
   color: var(--danger);
@@ -1281,6 +1291,16 @@ tbody tr:hover {
   resize: vertical;
 }
 
+.file-note {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .logo-preview {
   min-height: 74px;
   display: inline-flex;
@@ -1400,6 +1420,54 @@ tbody tr:hover {
   gap: 10px;
   flex-wrap: wrap;
   padding: 18px;
+}
+
+.settings-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.option-manager {
+  overflow: hidden;
+}
+
+.inline-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.inline-form input {
+  min-height: 40px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 12px;
+}
+
+.option-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px;
+}
+
+.option-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f8fafc;
+}
+
+.option-pill strong {
+  font-size: 12px;
 }
 
 .notification-drawer {
@@ -1658,6 +1726,10 @@ body.logged-out .search-panel {
 
   .dashboard-layout,
   .calendar-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-options-grid {
     grid-template-columns: 1fr;
   }
 }

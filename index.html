@@ -162,6 +162,7 @@
                   <th>العميل</th>
                   <th>النوع</th>
                   <th>المحكمة</th>
+                  <th>الدائرة</th>
                   <th>الحالة</th>
                   <th>الأولوية</th>
                   <th>الجلسة القادمة</th>
@@ -398,6 +399,7 @@
         <section class="page" id="page-settings" data-title="الإعدادات" data-subtitle="ضبط بيانات المكتب والتفضيلات">
           <div class="tabs" role="tablist" aria-label="تبويبات الإعدادات">
             <button class="tab-button active" type="button" data-settings-tab="office">بيانات المكتب</button>
+            <button class="tab-button" type="button" data-settings-tab="agenda-options" data-permission="agenda.create">إعدادات الأجندة</button>
             <button class="tab-button" type="button" data-settings-tab="users" data-permission="users.manage">المستخدمون</button>
             <button class="tab-button" type="button" data-settings-tab="data" data-permission="data.manage">البيانات</button>
           </div>
@@ -416,6 +418,40 @@
                 <button class="primary-button" type="submit">حفظ</button>
               </form>
             </article>
+          </section>
+          <section class="settings-tab" id="settings-agenda-options" data-permission="agenda.create">
+            <div class="settings-options-grid">
+              <article class="panel option-manager">
+                <header class="panel-header">
+                  <h3>أنواع الجلسات</h3>
+                </header>
+                <form class="inline-form" id="agendaSessionTypeForm">
+                  <input id="agendaSessionTypeInput" type="text" placeholder="مثال: تجديد حبس">
+                  <button class="primary-button" type="submit">إضافة</button>
+                </form>
+                <div class="option-list" id="agendaSessionTypesList"></div>
+              </article>
+              <article class="panel option-manager">
+                <header class="panel-header">
+                  <h3>المحاكم</h3>
+                </header>
+                <form class="inline-form" id="agendaCourtForm">
+                  <input id="agendaCourtInput" type="text" placeholder="مثال: محكمة النقض">
+                  <button class="primary-button" type="submit">إضافة</button>
+                </form>
+                <div class="option-list" id="agendaCourtsList"></div>
+              </article>
+              <article class="panel option-manager">
+                <header class="panel-header">
+                  <h3>الدوائر</h3>
+                </header>
+                <form class="inline-form" id="agendaChamberForm">
+                  <input id="agendaChamberInput" type="text" placeholder="مثال: الدائرة المدنية">
+                  <button class="primary-button" type="submit">إضافة</button>
+                </form>
+                <div class="option-list" id="agendaChambersList"></div>
+              </article>
+            </div>
           </section>
           <section class="settings-tab" id="settings-users" data-permission="users.manage">
             <div class="section-toolbar sub">

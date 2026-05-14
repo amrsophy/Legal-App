@@ -1,5 +1,19 @@
 const STORAGE_KEY = "legalhub_pro_state_v1";
 const AUTH_VERSION = 2;
+const DOCUMENT_DB_NAME = "legalhub_document_files_v1";
+const DOCUMENT_DB_STORE = "files";
+const DOCUMENT_MAX_BYTES = 50 * 1024 * 1024;
+const DOCUMENT_ACCEPT = ".doc,.docx,.pdf,.xls,.xlsx,.jpg,.jpeg,.png";
+const DOCUMENT_EXTENSIONS = {
+  doc: "DOC",
+  docx: "DOCX",
+  pdf: "PDF",
+  xls: "XLS",
+  xlsx: "XLSX",
+  jpg: "JPG",
+  jpeg: "JPG",
+  png: "PNG",
+};
 
 const labels = {
   caseStatus: {
@@ -167,6 +181,9 @@ function bindEvents() {
   $("#officeForm").addEventListener("submit", saveOfficeSettings);
   $("#officeLogo").addEventListener("change", handleOfficeLogoChange);
   $("#clearOfficeLogo").addEventListener("click", clearOfficeLogo);
+  $("#agendaSessionTypeForm").addEventListener("submit", (event) => addAgendaOption(event, "agendaSessionTypes", "#agendaSessionTypeInput", "نوع الجلسة"));
+  $("#agendaCourtForm").addEventListener("submit", (event) => addAgendaOption(event, "agendaCourts", "#agendaCourtInput", "المحكمة"));
+  $("#agendaChamberForm").addEventListener("submit", (event) => addAgendaOption(event, "agendaChambers", "#agendaChamberInput", "الدائرة"));
   $("#chatForm").addEventListener("submit", sendChatMessage);
 
   $("#globalSearch").addEventListener("input", handleGlobalSearch);
@@ -291,6 +308,7 @@ function renderAll() {
   renderFinance();
   renderReports();
   renderUsers();
+  renderAgendaSettings();
   renderNotifications();
   updateBadges();
   updatePermissionVisibility();
@@ -331,6 +349,11 @@ function normalizeState(data) {
     settings: data.settings && typeof data.settings === "object" ? { ...seed.settings, ...data.settings } : seed.settings,
     session,
   };
+  normalized.settings.agendaSessionTypes = normalizeOptionList(normalized.settings.agendaSessionTypes, seed.settings.agendaSessionTypes);
+  normalized.settings.agendaCourts = normalizeOptionList(normalized.settings.agendaCourts, seed.settings.agendaCourts);
+  normalized.settings.agendaChambers = normalizeOptionList(normalized.settings.agendaChambers, seed.settings.agendaChambers);
+  normalized.cases = normalized.cases.map(normalizeCase);
+  normalized.documents = normalized.documents.map((documentItem) => normalizeDocument(documentItem, normalized));
   normalized.payments = normalized.payments.map((payment) => normalizePayment(payment, normalized));
   normalized.users = normalized.users.map(normalizeUser);
   normalized.appointments = normalized.appointments.map((appointment) => normalizeAppointment(appointment, normalized));
@@ -354,6 +377,35 @@ function normalizePayment(payment, currentState) {
     caseNo: linkedCase?.caseNo || payment.caseNo || "",
     caseName: linkedCase?.name || payment.caseName || "",
     counterparty: payment.counterparty || (!linkedClient ? payment.client || "" : ""),
+  };
+}
+
+function normalizeCase(caseItem) {
+  return {
+    ...caseItem,
+    chamber: caseItem.chamber || "",
+  };
+}
+
+function normalizeDocument(documentItem, currentState) {
+  const linkedCase = currentState?.cases?.find((caseItem) => {
+    const related = String(documentItem.related || "");
+    return Number(caseItem.id) === Number(documentItem.caseId)
+      || (documentItem.caseNo && caseItem.caseNo === documentItem.caseNo)
+      || (related && related.includes(caseItem.caseNo))
+      || (related && related.includes(caseItem.caseNo.split("-").at(-1)));
+  });
+  return {
+    ...documentItem,
+    type: documentItem.type || "ملف",
+    size: documentItem.size || (documentItem.bytes ? formatFileSize(documentItem.bytes) : "-"),
+    bytes: Number(documentItem.bytes || 0),
+    mimeType: documentItem.mimeType || "",
+    fileStored: Boolean(documentItem.fileStored),
+    caseId: linkedCase?.id || documentItem.caseId || "",
+    caseNo: linkedCase?.caseNo || documentItem.caseNo || "",
+    caseName: linkedCase?.name || documentItem.caseName || "",
+    related: linkedCase ? documentCaseLabel(linkedCase) : documentItem.related || "",
   };
 }
 
@@ -400,6 +452,11 @@ function normalizeAgendaItem(agendaItem, currentState) {
   };
 }
 
+function normalizeOptionList(value, fallback = []) {
+  const source = Array.isArray(value) ? value : fallback;
+  return [...new Set(source.map((item) => String(item || "").trim()).filter(Boolean))];
+}
+
 function defaultPermissionsForRole(role) {
   if (isAdminRole(role)) {
     return PERMISSIONS.map((permission) => permission.key);
@@ -422,10 +479,10 @@ function createSeedState() {
       { id: 4, name: "محمد حسن", phone: "01123456789", email: "mohamed@example.com", nationalId: "28511012345678", address: "الإسكندرية", status: "pending", notes: "" },
     ],
     cases: [
-      { id: 1, caseNo: `${currentYear}-089`, name: "نزاع تجاري مع مورد", clientId: 3, clientName: "شركة الفجر للتجارة", type: "تجاري", court: "محكمة جنوب القاهرة", status: "active", priority: "high", lawyer: "محمد أحمد", nextSession: date(7), details: "نزاع حول توريد بضائع وتأخر مستحقات." },
-      { id: 2, caseNo: `${currentYear}-102`, name: "فصل تعسفي", clientId: 2, clientName: "سارة عبدالله", type: "عمالي", court: "محكمة جنوب الجيزة", status: "pending", priority: "medium", lawyer: "سارة عبدالله", nextSession: date(12), details: "مطالبة بتعويض عن فصل تعسفي." },
-      { id: 3, caseNo: `${currentYear}-078`, name: "نزاع ملكية عقار", clientId: 4, clientName: "محمد حسن", type: "عقاري", court: "محكمة شمال القاهرة", status: "urgent", priority: "high", lawyer: "خالد إبراهيم", nextSession: date(3), details: "طلب إثبات ملكية ووقف تعرض." },
-      { id: 4, caseNo: `${currentYear}-045`, name: "مطالبة مدنية", clientId: 1, clientName: "أحمد محمود", type: "مدني", court: "محكمة القاهرة الجديدة", status: "closed", priority: "low", lawyer: "محمد أحمد", nextSession: "", details: "تم حفظ الملف بعد التسوية." },
+      { id: 1, caseNo: `${currentYear}-089`, name: "نزاع تجاري مع مورد", clientId: 3, clientName: "شركة الفجر للتجارة", type: "تجاري", court: "محكمة جنوب القاهرة", chamber: "الدائرة التجارية", status: "active", priority: "high", lawyer: "محمد أحمد", nextSession: date(7), details: "نزاع حول توريد بضائع وتأخر مستحقات." },
+      { id: 2, caseNo: `${currentYear}-102`, name: "فصل تعسفي", clientId: 2, clientName: "سارة عبدالله", type: "عمالي", court: "محكمة جنوب الجيزة", chamber: "الدائرة العمالية", status: "pending", priority: "medium", lawyer: "سارة عبدالله", nextSession: date(12), details: "مطالبة بتعويض عن فصل تعسفي." },
+      { id: 3, caseNo: `${currentYear}-078`, name: "نزاع ملكية عقار", clientId: 4, clientName: "محمد حسن", type: "عقاري", court: "محكمة شمال القاهرة", chamber: "الدائرة العقارية", status: "urgent", priority: "high", lawyer: "خالد إبراهيم", nextSession: date(3), details: "طلب إثبات ملكية ووقف تعرض." },
+      { id: 4, caseNo: `${currentYear}-045`, name: "مطالبة مدنية", clientId: 1, clientName: "أحمد محمود", type: "مدني", court: "محكمة القاهرة الجديدة", chamber: "الدائرة المدنية", status: "closed", priority: "low", lawyer: "محمد أحمد", nextSession: "", details: "تم حفظ الملف بعد التسوية." },
     ],
     contracts: [
       { id: 1, contractNo: "CTR-001", name: "عقد شراكة تجارية", party1: "شركة الفجر للتجارة", party2: "شركة النور", type: "شراكة", startDate: date(-45), endDate: date(320), status: "active", value: 500000, terms: "بنود شراكة وإدارة أرباح." },
@@ -449,9 +506,9 @@ function createSeedState() {
       { id: 4, title: "تسليم إنذار رسمي", desc: "تم التسليم وحفظ إيصال الاستلام", priority: "medium", due: date(-1), status: "completed", assignee: "محمد أحمد" },
     ],
     documents: [
-      { id: 1, name: "مذكرة دفاع - قضية 089.pdf", type: "PDF", size: "2.4 MB", date: date(-2), related: "قضية 089" },
-      { id: 2, name: "عقد شراكة - مسودة.docx", type: "DOCX", size: "1.1 MB", date: date(-4), related: "CTR-001" },
-      { id: 3, name: "إيصال سداد أتعاب.pdf", type: "PDF", size: "640 KB", date: date(-8), related: "PAY-001" },
+      { id: 1, name: "مذكرة دفاع - قضية 089.pdf", type: "PDF", size: "2.4 MB", bytes: 2516582, date: date(-2), related: "قضية 089", mimeType: "application/pdf", fileStored: false },
+      { id: 2, name: "عقد شراكة - مسودة.docx", type: "DOCX", size: "1.1 MB", bytes: 1153434, date: date(-4), related: "CTR-001", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileStored: false },
+      { id: 3, name: "إيصال سداد أتعاب.pdf", type: "PDF", size: "640 KB", bytes: 655360, date: date(-8), related: "PAY-001", mimeType: "application/pdf", fileStored: false },
     ],
     payments: [
       { id: 1, paymentNo: "PAY-001", clientId: 1, caseId: 4, client: "أحمد محمود", caseNo: `${currentYear}-045`, caseName: "مطالبة مدنية", desc: "أتعاب محاماة", amount: 15000, type: "income", date: date(-7), status: "completed", method: "نقدي", counterparty: "" },
@@ -474,6 +531,9 @@ function createSeedState() {
       officePhone: "01012345678",
       officeAddress: "القاهرة - مصر الجديدة",
       officeLogo: "",
+      agendaSessionTypes: ["مرافعة", "تقديم مستندات", "حجز للحكم", "تحقيق", "خبراء", "استئناف", "نظر طلب"],
+      agendaCourts: ["محكمة جنوب القاهرة", "محكمة جنوب الجيزة", "محكمة شمال القاهرة", "محكمة القاهرة الجديدة"],
+      agendaChambers: ["الدائرة التجارية", "الدائرة العقارية", "الدائرة العمالية", "الدائرة المدنية", "الدائرة الجنائية"],
     },
     session: {
       loggedIn: false,
@@ -606,7 +666,7 @@ function renderCases() {
   const status = $("#caseStatusFilter").value;
   const rows = state.cases
     .filter((item) => {
-      const haystack = `${item.caseNo} ${item.name} ${item.clientName} ${item.type} ${item.court}`.toLowerCase();
+      const haystack = `${item.caseNo} ${item.name} ${item.clientName} ${item.type} ${item.court} ${item.chamber || ""}`.toLowerCase();
       return haystack.includes(query) && (!status || item.status === status);
     })
     .sort((a, b) => (b.nextSession || "").localeCompare(a.nextSession || ""));
@@ -618,12 +678,13 @@ function renderCases() {
       <td>${esc(item.clientName)}</td>
       <td><span class="badge">${esc(item.type)}</span></td>
       <td>${esc(item.court)}</td>
+      <td>${esc(item.chamber || "-")}</td>
       <td><span class="badge ${escAttr(item.status)}">${esc(labels.caseStatus[item.status])}</span></td>
       <td><span class="badge ${escAttr(item.priority)}">${esc(labels.priority[item.priority])}</span></td>
       <td>${item.nextSession ? formatDate(item.nextSession) : "-"}</td>
       <td>${rowActions("case", item.id, true)}</td>
     </tr>
-  `).join("") || tableEmpty(9, "لا توجد قضايا مطابقة");
+  `).join("") || tableEmpty(10, "لا توجد قضايا مطابقة");
 }
 
 function renderClients() {
@@ -834,13 +895,14 @@ function renderTaskCard(item) {
 
 function renderDocuments() {
   const query = $("#documentSearch").value.trim().toLowerCase();
-  const rows = state.documents.filter((item) => `${item.name} ${item.type} ${item.related || ""}`.toLowerCase().includes(query));
-  const totalMb = state.documents.reduce((total, item) => total + parseSize(item.size), 0);
+  const rows = state.documents.filter((item) => `${item.name} ${item.type} ${documentRelatedLabel(item)}`.toLowerCase().includes(query));
+  const totalMb = state.documents.reduce((total, item) => total + documentSizeMb(item), 0);
 
   $("#documentStats").innerHTML = [
     statCard("عدد المستندات", state.documents.length, "ملفات محفوظة"),
     statCard("المساحة التقريبية", `${totalMb.toFixed(1)} MB`, "حسب بيانات الإدخال"),
     statCard("ملفات PDF", state.documents.filter((item) => item.type === "PDF").length, "مستندات رسمية"),
+    statCard("حد الرفع", "50 MB", "لكل ملف"),
     statCard("آخر تحديث", state.documents.length ? formatDate(maxDate(state.documents.map((item) => item.date))) : "-", "تاريخ الأرشفة"),
   ].join("");
 
@@ -850,8 +912,8 @@ function renderDocuments() {
       <td><span class="badge">${esc(item.type)}</span></td>
       <td>${esc(item.size || "-")}</td>
       <td>${formatDate(item.date)}</td>
-      <td>${esc(item.related || "-")}</td>
-      <td>${rowActions("document", item.id, false)}</td>
+      <td>${esc(documentRelatedLabel(item))}</td>
+      <td>${documentActions(item)}</td>
     </tr>
   `).join("") || tableEmpty(6, "لا توجد مستندات مطابقة");
 }
@@ -968,6 +1030,24 @@ function renderUsers() {
   `).join("") || tableEmpty(5, "لا يوجد مستخدمون");
 }
 
+function renderAgendaSettings() {
+  const canManageAgenda = hasPermission("agenda.create");
+  if (!canManageAgenda) return;
+  renderAgendaOptionList("agendaSessionTypes", "#agendaSessionTypesList", "نوع الجلسة");
+  renderAgendaOptionList("agendaCourts", "#agendaCourtsList", "المحكمة");
+  renderAgendaOptionList("agendaChambers", "#agendaChambersList", "الدائرة");
+}
+
+function renderAgendaOptionList(settingKey, selector, label) {
+  const values = normalizeOptionList(state.settings[settingKey]);
+  $(selector).innerHTML = values.map((value) => `
+    <span class="option-pill">
+      <strong>${esc(value)}</strong>
+      <button class="table-action danger" type="button" data-op="delete-agenda-option" data-setting="${escAttr(settingKey)}" data-value="${escAttr(value)}" aria-label="حذف ${escAttr(label)}">×</button>
+    </span>
+  `).join("") || empty(`لا توجد اختيارات ${label}`);
+}
+
 function renderNotifications() {
   const today = toISODate(new Date());
   const urgentCases = state.cases.filter((item) => item.status === "urgent");
@@ -1028,7 +1108,6 @@ function afterModalOpen(type) {
     const caseSelect = $("#entityForm [data-agenda-case]");
     if (!caseSelect) return;
     caseSelect.addEventListener("change", syncAgendaCaseDetails);
-    syncAgendaCaseDetails();
   }
 }
 
@@ -1045,11 +1124,12 @@ function syncPaymentCaseOptions() {
 
 function syncAgendaCaseDetails() {
   const caseSelect = $("#entityForm [data-agenda-case]");
-  const courtInput = $("#entityForm [name='court']");
-  if (!caseSelect || !courtInput) return;
+  const courtSelect = $("#entityForm [name='court']");
+  if (!caseSelect || !courtSelect) return;
   const selectedCase = state.cases.find((caseItem) => Number(caseItem.id) === Number(caseSelect.value));
-  if (selectedCase && !courtInput.value.trim()) {
-    courtInput.value = selectedCase.court || "";
+  if (selectedCase?.court) {
+    ensureSelectOption(courtSelect, selectedCase.court);
+    courtSelect.value = selectedCase.court;
   }
 }
 
@@ -1061,6 +1141,13 @@ function getModalConfig(type, id) {
   const selectedAppointmentUserId = item?.assignedUserId || state.session?.userId || "";
   const selectedAgendaCaseId = item?.caseId || "";
   const selectedAgendaUserId = item?.assignedUserId || state.session?.userId || "";
+  const selectedAgendaCase = state.cases.find((caseItem) => Number(caseItem.id) === Number(selectedAgendaCaseId));
+  const selectedAgendaCourt = item?.court || selectedAgendaCase?.court || state.settings.agendaCourts?.[0] || "";
+  const selectedAgendaChamber = item?.chamber || state.settings.agendaChambers?.[0] || "";
+  const selectedAgendaSessionType = item?.sessionType || state.settings.agendaSessionTypes?.[0] || "";
+  const selectedDocumentCaseId = item?.caseId || findCaseIdByDocument(item) || "";
+  const selectedCaseCourt = item?.court || state.settings.agendaCourts?.[0] || "";
+  const selectedCaseChamber = item?.chamber || state.settings.agendaChambers?.[0] || "";
   const lawyerOptions = selectOptions(["محمد أحمد", "سارة عبدالله", "خالد إبراهيم", "مريم يوسف"], item?.lawyer || "محمد أحمد");
   const assigneeOptions = selectOptions(state.users.map((user) => user.name), item?.assignee || state.users[0]?.name || "");
 
@@ -1083,7 +1170,8 @@ function getModalConfig(type, id) {
           </div>
         </div>
         <label>نوع القضية <select name="type" required>${selectOptions(["مدني", "جنائي", "تجاري", "عمالي", "أحوال شخصية", "عقاري"], item?.type || "تجاري")}</select></label>
-        ${field("المحكمة", "court", item?.court, "text", true)}
+        <label>المحكمة <select name="court" required>${optionSelectWithCurrent(state.settings.agendaCourts, selectedCaseCourt)}</select></label>
+        <label>الدائرة <select name="chamber" required>${optionSelectWithCurrent(state.settings.agendaChambers, selectedCaseChamber)}</select></label>
         <label>الحالة <select name="status">${selectOptions([["active", "نشطة"], ["pending", "معلقة"], ["urgent", "عاجلة"], ["closed", "مغلقة"]], item?.status || "active")}</select></label>
         <label>الأولوية <select name="priority">${selectOptions([["high", "عالية"], ["medium", "متوسطة"], ["low", "منخفضة"]], item?.priority || "medium")}</select></label>
         <label>المحامي المسؤول <select name="lawyer">${lawyerOptions}</select></label>
@@ -1135,9 +1223,9 @@ function getModalConfig(type, id) {
         <label class="wide">القضية <select name="caseId" required data-agenda-case><option value="">اختر القضية</option>${agendaCaseOptions(selectedAgendaCaseId)}</select></label>
         ${field("التاريخ", "date", item?.date || toISODate(new Date()), "date", true)}
         ${field("الوقت", "time", item?.time || "10:00", "time", true)}
-        ${field("المحكمة", "court", item?.court, "text", true)}
-        ${field("الدائرة", "chamber", item?.chamber, "text")}
-        <label>نوع الجلسة <select name="sessionType">${selectOptions(["مرافعة", "تقديم مستندات", "حجز للحكم", "تحقيق", "خبراء", "استئناف", "نظر طلب"], item?.sessionType || "مرافعة")}</select></label>
+        <label>المحكمة <select name="court" required>${optionSelectWithCurrent(state.settings.agendaCourts, selectedAgendaCourt)}</select></label>
+        <label>الدائرة <select name="chamber" required>${optionSelectWithCurrent(state.settings.agendaChambers, selectedAgendaChamber)}</select></label>
+        <label>نوع الجلسة <select name="sessionType" required>${optionSelectWithCurrent(state.settings.agendaSessionTypes, selectedAgendaSessionType)}</select></label>
         <label>الحالة <select name="status">${selectOptions([["scheduled", "محددة"], ["postponed", "مؤجلة"], ["done", "تمت"], ["cancelled", "ملغاة"]], item?.status || "scheduled")}</select></label>
         ${appointmentAssigneeField(selectedAgendaUserId, "الجلسة باسم")}
         ${textarea("قرار الجلسة", "decision", item?.decision, true)}
@@ -1156,12 +1244,13 @@ function getModalConfig(type, id) {
       `,
     },
     document: {
-      title: "إضافة مستند",
+      title: id ? "تعديل مستند" : "إضافة مستند",
       body: `
-        ${field("اسم المستند", "name", item?.name, "text", true)}
-        <label>النوع <select name="type">${selectOptions(["PDF", "DOCX", "XLSX", "JPG", "PNG", "أخرى"], item?.type || "PDF")}</select></label>
-        ${field("الحجم", "size", item?.size || "1 MB", "text")}
-        ${field("مرتبط بـ", "related", item?.related, "text")}
+        ${field("اسم المستند", "name", item?.name, "text")}
+        <label class="wide">رفع الملف <input name="file" type="file" accept="${DOCUMENT_ACCEPT}" ${id ? "" : "required"}></label>
+        <div class="file-note wide">الصيغ المسموحة: Word و PDF و Excel و JPG و PNG. الحد الأقصى للملف 50 ميجا.</div>
+        ${id && item?.fileStored ? `<div class="file-note wide">يوجد ملف محفوظ حاليًا. ارفع ملفًا جديدًا فقط إذا أردت استبداله.</div>` : ""}
+        <label class="wide">مرتبط بقضية <select name="caseId"><option value="">بدون قضية</option>${caseSelectOptions(selectedDocumentCaseId)}</select></label>
       `,
     },
     payment: {
@@ -1247,7 +1336,21 @@ function selectOptions(options, selected) {
   }).join("");
 }
 
-function saveEntityFromModal(event) {
+function optionSelectWithCurrent(options = [], selected = "") {
+  const normalized = normalizeOptionList(options);
+  const selectedValue = String(selected || "").trim();
+  if (selectedValue && !normalized.includes(selectedValue)) {
+    normalized.unshift(selectedValue);
+  }
+  return selectOptions(normalized, selectedValue);
+}
+
+function ensureSelectOption(select, value) {
+  if (!value || [...select.options].some((option) => option.value === value)) return;
+  select.insertAdjacentHTML("beforeend", `<option value="${escAttr(value)}">${esc(value)}</option>`);
+}
+
+async function saveEntityFromModal(event) {
   event.preventDefault();
   const { type, id } = modalContext;
   const form = event.currentTarget;
@@ -1268,7 +1371,13 @@ function saveEntityFromModal(event) {
   };
 
   if (!processors[type]) return;
-  const result = processors[type](data, id);
+  let result;
+  try {
+    result = await processors[type](data, id);
+  } catch {
+    toast("تعذر حفظ البيانات. تأكد من المساحة المتاحة في المتصفح", "danger");
+    return;
+  }
   if (result === false) return;
   saveState();
   closeEntityModal();
@@ -1282,7 +1391,8 @@ function saveCase(data, id) {
     clientId: Number(data.clientId),
     clientName: client?.name || "",
     type: data.type,
-    court: data.court.trim(),
+    court: String(data.court || "").trim(),
+    chamber: String(data.chamber || "").trim(),
     status: data.status,
     priority: data.priority,
     lawyer: data.lawyer,
@@ -1299,6 +1409,7 @@ function saveCase(data, id) {
         agendaItem.clientId = payload.clientId;
         agendaItem.clientName = payload.clientName;
         agendaItem.court = agendaItem.court || payload.court;
+        agendaItem.chamber = agendaItem.chamber || payload.chamber;
       }
     });
     addActivity("success", "✓", "تم تحديث قضية", payload.name);
@@ -1419,8 +1530,8 @@ function saveAgenda(data, id) {
     clientName: linkedClient?.name || linkedCase.clientName || "",
     date: data.date,
     time: data.time,
-    court: data.court.trim() || linkedCase.court,
-    chamber: data.chamber.trim(),
+    court: String(data.court || "").trim() || linkedCase.court,
+    chamber: String(data.chamber || "").trim(),
     sessionType: data.sessionType,
     status: data.status,
     assignedUserId: assignedUser?.id || "",
@@ -1460,12 +1571,47 @@ function saveTask(data, id) {
   }
 }
 
-function saveDocument(data, id) {
+async function saveDocument(data, id) {
+  const file = getSubmittedFile(data.file);
+  if (!id && !file) {
+    toast("اختر ملفًا لرفعه", "danger");
+    return false;
+  }
+  if (file) {
+    const validation = validateDocumentFile(file);
+    if (!validation.ok) {
+      toast(validation.message, "danger");
+      return false;
+    }
+  }
+
+  const targetId = id || nextId(state.documents);
+  let storedFile = null;
+  if (file) {
+    await putDocumentFile(targetId, file);
+    storedFile = {
+      name: data.name.trim() || file.name,
+      type: documentTypeFromFile(file),
+      size: formatFileSize(file.size),
+      bytes: file.size,
+      mimeType: file.type || "",
+      fileStored: true,
+    };
+  }
+
+  const current = id ? state.documents.find((item) => Number(item.id) === Number(id)) : null;
+  const linkedCase = state.cases.find((caseItem) => Number(caseItem.id) === Number(data.caseId));
   const payload = {
-    name: data.name.trim(),
-    type: data.type,
-    size: data.size.trim() || "1 MB",
-    related: data.related.trim(),
+    name: storedFile?.name || data.name.trim() || current?.name || "",
+    type: storedFile?.type || current?.type || "ملف",
+    size: storedFile?.size || current?.size || "-",
+    bytes: storedFile?.bytes ?? current?.bytes ?? 0,
+    mimeType: storedFile?.mimeType || current?.mimeType || "",
+    fileStored: storedFile?.fileStored ?? current?.fileStored ?? false,
+    caseId: linkedCase?.id || "",
+    caseNo: linkedCase?.caseNo || "",
+    caseName: linkedCase?.name || "",
+    related: linkedCase ? documentCaseLabel(linkedCase) : "",
   };
 
   if (id) {
@@ -1473,12 +1619,12 @@ function saveDocument(data, id) {
     toast("تم تحديث المستند", "success");
   } else {
     state.documents.push({
-      id: nextId(state.documents),
+      id: targetId,
       date: toISODate(new Date()),
       ...payload,
     });
-    addActivity("info", "▤", "تمت إضافة مستند", data.name);
-    toast("تمت إضافة المستند", "success");
+    addActivity("info", "▤", "تمت إضافة مستند", payload.name);
+    toast("تم رفع المستند بنجاح", "success");
   }
 }
 
@@ -1613,6 +1759,54 @@ function addQuickClientFromCaseModal() {
   toast("تمت إضافة العميل واختياره للقضية", "success");
 }
 
+function addAgendaOption(event, settingKey, inputSelector, label) {
+  event.preventDefault();
+  if (!hasPermission("agenda.create")) {
+    toast("لا تملك صلاحية تعديل إعدادات الأجندة", "danger");
+    return;
+  }
+  const input = $(inputSelector);
+  const value = input.value.trim();
+  if (!value) {
+    toast(`أدخل ${label} أولا`, "warning");
+    return;
+  }
+  const current = normalizeOptionList(state.settings[settingKey]);
+  if (current.includes(value)) {
+    toast(`${label} موجود بالفعل`, "warning");
+    return;
+  }
+  state.settings[settingKey] = [...current, value];
+  input.value = "";
+  saveState();
+  renderAgendaSettings();
+  renderJudicialAgenda();
+  toast(`تمت إضافة ${label}`, "success");
+}
+
+function deleteAgendaOption(settingKey, value) {
+  if (!hasPermission("agenda.create")) {
+    toast("لا تملك صلاحية تعديل إعدادات الأجندة", "danger");
+    return;
+  }
+  if (!["agendaSessionTypes", "agendaCourts", "agendaChambers"].includes(settingKey)) return;
+  const label = {
+    agendaSessionTypes: "نوع الجلسة",
+    agendaCourts: "المحكمة",
+    agendaChambers: "الدائرة",
+  }[settingKey];
+  if (!confirm(`هل تريد حذف ${label}: ${value}؟`)) return;
+  const current = normalizeOptionList(state.settings[settingKey]);
+  if (current.length <= 1) {
+    toast(`يجب ترك اختيار واحد على الأقل في ${label}`, "warning");
+    return;
+  }
+  state.settings[settingKey] = current.filter((item) => item !== value);
+  saveState();
+  renderAgendaSettings();
+  toast(`تم حذف ${label}`, "warning");
+}
+
 function resetUserPassword(id) {
   const user = state.users.find((item) => Number(item.id) === Number(id));
   if (!user) return;
@@ -1734,6 +1928,9 @@ function updatePermissionVisibility() {
   if (!hasPermission("users.manage") && $("#settings-users").classList.contains("active")) {
     switchSettingsTab("office");
   }
+  if (!hasPermission("agenda.create") && $("#settings-agenda-options").classList.contains("active")) {
+    switchSettingsTab("office");
+  }
   if (!hasPermission("data.manage") && $("#settings-data").classList.contains("active")) {
     switchSettingsTab("office");
   }
@@ -1763,6 +1960,16 @@ function handleOperation(dataset) {
       return;
     }
     resetUserPassword(id);
+    return;
+  }
+
+  if (dataset.op === "delete-agenda-option") {
+    deleteAgendaOption(dataset.setting, dataset.value);
+    return;
+  }
+
+  if (dataset.op === "download-document") {
+    downloadDocumentFile(id);
     return;
   }
 
@@ -1823,6 +2030,9 @@ function deleteEntity(entity, id) {
   if (!confirm("هل تريد حذف هذا السجل؟")) return;
 
   state[collectionName] = state[collectionName].filter((item) => item.id !== id);
+  if (entity === "document") {
+    deleteDocumentFile(id);
+  }
   saveState();
   renderAll();
   toast("تم حذف السجل", "warning");
@@ -1860,6 +2070,7 @@ function showDetails(entity, id) {
       ["العميل", item.clientName],
       ["النوع", item.type],
       ["المحكمة", item.court],
+      ["الدائرة", item.chamber || "-"],
       ["الحالة", labels.caseStatus[item.status]],
       ["الأولوية", labels.priority[item.priority]],
       ["المحامي", item.lawyer],
@@ -1922,6 +2133,17 @@ function showAppointmentsForDate(date) {
     </div>
   `).join("");
   showDialog($("#detailsModal"));
+}
+
+function documentActions(item) {
+  const canModify = canUseAction("document");
+  return `
+    <span class="actions">
+      <button class="table-action wide-action" type="button" data-op="download-document" data-id="${item.id}" aria-label="تنزيل المستند" ${item.fileStored ? "" : "disabled"}>تنزيل</button>
+      ${canModify ? `<button class="table-action" type="button" data-op="edit" data-entity="document" data-id="${item.id}" aria-label="تعديل">✎</button>` : ""}
+      ${canModify ? `<button class="table-action danger" type="button" data-op="delete" data-entity="document" data-id="${item.id}" aria-label="حذف">×</button>` : ""}
+    </span>
+  `;
 }
 
 function rowActions(entity, id, canView) {
@@ -1987,6 +2209,28 @@ function paymentCaseLabel(payment) {
   return "-";
 }
 
+function documentCaseLabel(caseItem) {
+  return `#${caseItem.caseNo} - ${caseItem.name}`;
+}
+
+function documentRelatedLabel(documentItem) {
+  const caseItem = state.cases.find((item) => Number(item.id) === Number(documentItem.caseId));
+  if (caseItem) return documentCaseLabel(caseItem);
+  if (documentItem.caseNo || documentItem.caseName) return `#${documentItem.caseNo || ""} ${documentItem.caseName || ""}`.trim();
+  return documentItem.related || "-";
+}
+
+function findCaseIdByDocument(documentItem) {
+  if (!documentItem) return "";
+  return state.cases.find((caseItem) => {
+    const related = String(documentItem.related || "");
+    return Number(caseItem.id) === Number(documentItem.caseId)
+      || (documentItem.caseNo && caseItem.caseNo === documentItem.caseNo)
+      || (related && related.includes(caseItem.caseNo))
+      || (related && related.includes(caseItem.caseNo.split("-").at(-1)));
+  })?.id || "";
+}
+
 function clientPaymentTotal(clientId, type) {
   const client = state.clients.find((item) => Number(item.id) === Number(clientId));
   return sum(state.payments.filter((payment) => client && paymentBelongsToClient(payment, client) && payment.type === type), "amount");
@@ -1995,6 +2239,136 @@ function clientPaymentTotal(clientId, type) {
 function casePaymentTotal(caseId, type) {
   const caseItem = state.cases.find((item) => Number(item.id) === Number(caseId));
   return sum(state.payments.filter((payment) => caseItem && paymentBelongsToCase(payment, caseItem) && payment.type === type), "amount");
+}
+
+function getSubmittedFile(file) {
+  return file && file.name && typeof file.size === "number" ? file : null;
+}
+
+function validateDocumentFile(file) {
+  const extension = fileExtension(file.name);
+  if (!DOCUMENT_EXTENSIONS[extension]) {
+    return { ok: false, message: "صيغة الملف غير مسموحة. المسموح Word و PDF و Excel و JPG و PNG" };
+  }
+  if (file.size > DOCUMENT_MAX_BYTES) {
+    return { ok: false, message: "حجم الملف أكبر من 50 ميجا" };
+  }
+  return { ok: true };
+}
+
+function fileExtension(filename) {
+  return String(filename || "").split(".").pop().toLowerCase();
+}
+
+function documentTypeFromFile(file) {
+  return DOCUMENT_EXTENSIONS[fileExtension(file.name)] || "ملف";
+}
+
+function documentSizeMb(documentItem) {
+  return Number(documentItem.bytes || 0) ? Number(documentItem.bytes) / (1024 * 1024) : parseSize(documentItem.size);
+}
+
+function formatFileSize(bytes) {
+  const value = Number(bytes || 0);
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(value >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+  if (value >= 1024) return `${Math.round(value / 1024)} KB`;
+  return `${value} B`;
+}
+
+function openDocumentDb() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) {
+      reject(new Error("IndexedDB is not available"));
+      return;
+    }
+    const request = indexedDB.open(DOCUMENT_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(DOCUMENT_DB_STORE)) {
+        db.createObjectStore(DOCUMENT_DB_STORE, { keyPath: "id" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function putDocumentFile(id, file) {
+  const db = await openDocumentDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(DOCUMENT_DB_STORE, "readwrite");
+    transaction.objectStore(DOCUMENT_DB_STORE).put({
+      id: Number(id),
+      blob: file,
+      name: file.name,
+      mimeType: file.type || "",
+      bytes: file.size,
+      updatedAt: new Date().toISOString(),
+    });
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+  });
+}
+
+async function getDocumentFile(id) {
+  const db = await openDocumentDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(DOCUMENT_DB_STORE, "readonly");
+    const request = transaction.objectStore(DOCUMENT_DB_STORE).get(Number(id));
+    request.onsuccess = () => {
+      db.close();
+      resolve(request.result || null);
+    };
+    request.onerror = () => {
+      db.close();
+      reject(request.error);
+    };
+  });
+}
+
+async function deleteDocumentFile(id) {
+  try {
+    const db = await openDocumentDb();
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(DOCUMENT_DB_STORE, "readwrite");
+      transaction.objectStore(DOCUMENT_DB_STORE).delete(Number(id));
+      transaction.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      transaction.onerror = () => {
+        db.close();
+        reject(transaction.error);
+      };
+    });
+  } catch {
+    // The metadata deletion should still succeed even if the binary store is unavailable.
+  }
+}
+
+async function downloadDocumentFile(id) {
+  const documentItem = state.documents.find((item) => Number(item.id) === Number(id));
+  if (!documentItem?.fileStored) {
+    toast("لا يوجد ملف محفوظ لهذا المستند", "warning");
+    return;
+  }
+  try {
+    const stored = await getDocumentFile(id);
+    if (!stored?.blob) {
+      toast("لم يتم العثور على الملف داخل تخزين المتصفح", "danger");
+      return;
+    }
+    downloadBlob(stored.blob, stored.name || documentItem.name);
+    toast("تم تجهيز الملف للتنزيل", "success");
+  } catch {
+    toast("تعذر تنزيل الملف", "danger");
+  }
 }
 
 function handleGlobalSearch(event) {
@@ -2006,7 +2380,7 @@ function handleGlobalSearch(event) {
 
   const results = [
     ...state.cases
-      .filter((item) => `${item.caseNo} ${item.name} ${item.clientName}`.toLowerCase().includes(query))
+      .filter((item) => `${item.caseNo} ${item.name} ${item.clientName} ${item.court} ${item.chamber || ""}`.toLowerCase().includes(query))
       .map((item) => ({ page: "cases", icon: "§", title: `قضية #${item.caseNo}`, sub: item.name })),
     ...state.clients
       .filter((item) => `${item.name} ${item.phone} ${item.email || ""}`.toLowerCase().includes(query))
@@ -2052,6 +2426,7 @@ function fillOfficeSettings() {
   pendingOfficeLogo = null;
   updateLogoPreview(state.settings.officeLogo || "");
   updateBranding();
+  renderAgendaSettings();
 }
 
 function saveOfficeSettings(event) {
